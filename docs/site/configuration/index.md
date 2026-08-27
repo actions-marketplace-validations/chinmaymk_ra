@@ -51,6 +51,7 @@ agent:
   parallelToolCalls: true       # run tool calls concurrently (default)
   maxTokenBudget: 0             # 0 = unlimited, or set e.g. 200000
   maxDuration: 0                # 0 = unlimited, or set e.g. 300000 (5 min)
+  hotReload: true               # reload config & referenced files between loops
 
   skillDirs:
     - ./skills
@@ -101,6 +102,7 @@ agent:
 | `agent.parallelToolCalls` | — | `true` | Execute tool calls in parallel when the model returns multiple |
 | `agent.maxTokenBudget` | `--max-token-budget` | `0` | Max total tokens (input + output) before the loop stops. 0 = unlimited |
 | `agent.maxDuration` | `--max-duration` | `0` | Max wall-clock duration (ms) before the loop stops. 0 = unlimited |
+| `agent.hotReload` | — | `true` | [Hot-reload](/core/hot-reload) config and referenced files between loops |
 | `agent.tools.builtin` | `--tools-builtin` | `true` | Enable/disable [built-in tools](/tools/) |
 
 ### Agent — Permissions
@@ -138,8 +140,9 @@ agent:
 |-------|----------|---------|-------------|
 | `agent.compaction.enabled` | — | `true` | Enable automatic context compaction |
 | `agent.compaction.threshold` | — | `0.90` | Trigger at this fraction of context window |
-| `agent.compaction.strategy` | — | `'truncate'` | `'truncate'` drops old messages (free, cache-friendly); `'summarize'` calls a model |
+| `agent.compaction.strategy` | — | `'truncate'` | `'truncate'` drops old messages (free, cache-friendly); `'summarize'` calls a model with metadata enrichment |
 | `agent.compaction.model` | — | provider default | Model for summarization (only used with `strategy: 'summarize'`) |
+| `agent.compaction.prompt` | — | built-in | Custom summarization prompt. When set, bypasses metadata enrichment and uses the LLM response as-is |
 
 ### Agent — Context
 
@@ -157,6 +160,10 @@ The `agent.tools` section controls which built-in tools are registered and their
 agent:
   tools:
     builtin: true            # master switch (default: true)
+    custom:                   # load tools from files
+      - "./tools/deploy.ts"
+      - "./tools/db-query.ts"
+      - "./tools/health-check.sh"  # shell scripts auto-detected
     Read:
       rootDir: "./src"        # constrain reads to this directory
     Write:
@@ -170,6 +177,7 @@ agent:
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
 | `agent.tools.builtin` | boolean | `true` | Master switch: register all built-in tools unless individually disabled |
+| `agent.tools.custom` | string[] | `[]` | File paths to [custom tool](/tools/custom) files (JS/TS/shell scripts) |
 | `agent.tools.<ToolName>.enabled` | boolean | `true` | Enable or disable a specific tool |
 | `agent.tools.<ToolName>.rootDir` | string | — | Restrict filesystem tools to this directory |
 | `agent.tools.<ToolName>.maxConcurrency` | number | `4` | Max parallel tasks (Agent tool) |

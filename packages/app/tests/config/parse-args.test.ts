@@ -127,6 +127,9 @@ describe('parseArgs', () => {
     it('--ollama-host', () => {
       expect(parseArgs(dev('--ollama-host', 'http://localhost:11434')).config.app?.providers?.ollama.host).toBe('http://localhost:11434')
     })
+    it('--bedrock-base-url', () => {
+      expect(parseArgs(dev('--bedrock-base-url', 'https://gateway.example.com')).config.app?.providers?.bedrock.baseURL).toBe('https://gateway.example.com')
+    })
   })
 
   describe('skills flags', () => {
@@ -233,6 +236,28 @@ describe('parseArgs', () => {
         expect(r.meta.prompt).toBe(kind)
       })
     }
+  })
+
+  describe('login subcommand', () => {
+    it('parses "login codex"', () => {
+      const r = parseArgs(dev('login', 'codex'))
+      expect(r.meta.subCommand).toEqual({ kind: 'login', action: 'codex', args: [] })
+    })
+
+    it('defaults to codex when no provider given', () => {
+      const r = parseArgs(dev('login'))
+      expect(r.meta.subCommand).toEqual({ kind: 'login', action: 'codex', args: [] })
+    })
+
+    it('passes --device-code in args', () => {
+      const r = parseArgs(dev('login', 'codex', '--device-code'))
+      expect(r.meta.subCommand).toEqual({ kind: 'login', action: 'codex', args: ['--device-code'] })
+    })
+
+    it('parses "login claude"', () => {
+      const r = parseArgs(dev('login', 'claude'))
+      expect(r.meta.subCommand).toEqual({ kind: 'login', action: 'claude', args: [] })
+    })
   })
 
   describe('--recipe flag', () => {

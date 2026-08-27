@@ -12,10 +12,12 @@ LLM provider adapters. Each maps ra's unified types to a specific SDK.
 | `openai.ts` | Barrel re-export — `OpenAIProvider` (Responses API, default) + `OpenAICompletionsProvider` |
 | `openai-responses.ts` | OpenAI Responses API (`POST /responses`) — default for `openai` provider |
 | `openai-completions.ts` | OpenAI Chat Completions API (`POST /chat/completions`) — legacy, available as `openai-completions` |
+| `openai-codex.ts` | ChatGPT Codex backend — subscription-based (access token, no API key) |
 | `google.ts` | Google (Gemini) |
 | `ollama.ts` | Ollama (local models) |
 | `bedrock.ts` | AWS Bedrock |
 | `azure.ts` | Azure OpenAI |
+| `anthropic-agents-sdk.ts` | Anthropic Agent SDK — fresh subprocess per turn, XML-tagged conversation history, `maxTurns=1` (subscription-based, no API key) |
 | `utils.ts` | `accumulateUsage()` — merges `TokenUsage` objects |
 
 ## Provider Implementation Pattern

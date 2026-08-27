@@ -40,6 +40,8 @@ export { GoogleProvider, type GoogleProviderOptions } from './providers/google'
 export { OllamaProvider, type OllamaProviderOptions } from './providers/ollama'
 export { BedrockProvider, type BedrockProviderOptions } from './providers/bedrock'
 export { AzureProvider, type AzureProviderOptions } from './providers/azure'
+export { CodexProvider, type CodexProviderOptions } from './providers/openai-codex'
+export { AnthropicAgentsSdkProvider, type AnthropicAgentsSdkProviderOptions } from './providers/anthropic-agents-sdk'
 export { createProvider, buildProviderConfig, type ProviderConfig } from './providers/registry'
 
 // ── Agent / middleware types ────────────────────────────────────────
@@ -59,7 +61,7 @@ export type {
 export { AgentLoop, truncateToolOutput, resolveThinking, type AgentLoopOptions, type LoopResult } from './agent/loop'
 export { ToolRegistry } from './agent/tool-registry'
 export { runMiddlewareChain, mergeMiddleware } from './agent/middleware'
-export { createCompactionMiddleware, forceCompact, isContextLengthError, parseContextWindowFromError, splitMessageZones, type CompactionConfig, type CompactionStrategy, type MessageZones } from './agent/context-compaction'
+export { createCompactionMiddleware, forceCompact, isContextLengthError, parseContextWindowFromError, splitMessageZones, extractCompactionMetadata, formatCompactionSummary, type CompactionConfig, type CompactionStrategy, type CompactionMetadata, type MessageZones } from './agent/context-compaction'
 export { withTimeout, TimeoutError } from './agent/timeout'
 export { estimateTokens } from './agent/token-estimator'
 export { getContextWindowSize, getDefaultCompactionModel, setLearnedContextWindow } from './agent/model-registry'

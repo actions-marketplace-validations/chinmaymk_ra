@@ -1,6 +1,6 @@
 <h1 align="center">ra</h1>
 
-<p align="center"><strong>The predictable, observable agent harness.</strong></p>
+<p align="center"><strong>Your agent, your rules.</strong></p>
 
 <p align="center">
   <a href="https://github.com/chinmaymk/ra/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License"></a>
@@ -10,11 +10,11 @@
 
 <p align="center">
   <a href="#install">Install</a> &middot;
-  <a href="#the-loop">The Loop</a> &middot;
   <a href="#middleware">Middleware</a> &middot;
-  <a href="#observability">Observability</a> &middot;
-  <a href="#configuration">Configuration</a> &middot;
-  <a href="#recipes">Recipes</a>
+  <a href="#tools">Tools</a> &middot;
+  <a href="#recipes">Recipes</a> &middot;
+  <a href="#roadmap">Roadmap</a> &middot;
+  <a href="#docs">Docs</a>
 </p>
 
 <p align="center">
@@ -23,14 +23,25 @@
 
 ---
 
-Agents run loops you can't see.
+Most agent frameworks lock you in. ra doesn't — every decision the agent makes flows through hooks you control, tools you define, and configs you commit. No hidden prompts, no black-box loops, no vendor lock-in.
 
-ra makes the loop explicit — and lets you control every step.
-
-It runs tasks end-to-end like other agents, but unlike them, you can see, constrain, and reproduce everything it does. Not a framework. Not prompt chains. Just the loop, with control and visibility around it.
+One config file is the difference between a coding agent, a code reviewer, a research loop, and a multi-agent orchestrator:
 
 ```bash
 ra "Fix the failing tests and open a PR"
+git diff | ra "Review this diff for security issues"
+cat error.log | ra "Explain what went wrong"
+ra --config recipes/code-review-agent "Review the last 3 PRs"
+ra --config recipes/multi-agent "Refactor the auth module, test it, and update the docs"
+```
+
+Set a budget and walk away — ra runs until the job is done or the budget runs out, whichever comes first.
+
+```yaml
+agent:
+  maxTokenBudget: 500_000   # hard cap on total token spend
+  maxDuration: 600_000      # max wall-clock time in ms
+  thinking: adaptive        # scales reasoning effort automatically
 ```
 
 ## Install
@@ -39,45 +50,17 @@ ra "Fix the failing tests and open a PR"
 curl -fsSL https://raw.githubusercontent.com/chinmaymk/ra/main/install.sh | bash
 ```
 
-Works with Anthropic, OpenAI, Google, Ollama, Bedrock, and Azure — switch with `--provider`.
-
-## The Loop
-
-Stream the model response, execute tool calls in parallel, repeat. Every step fires a middleware hook.
-
-```
-User message → [beforeLoopBegin]
-  → [beforeModelCall] → stream response → [afterModelResponse]
-  → [beforeToolExecution] → execute tools → [afterToolExecution]
-  → [afterLoopIteration] → repeat or [afterLoopComplete]
-```
-
-The loop runs until the model stops calling tools or a guardrail fires — no arbitrary iteration caps. Token budgets and duration limits trigger a clean shutdown:
-
-```yaml
-agent:
-  maxTokenBudget: 500_000
-  maxDuration: 600_000
-```
+Works with Anthropic, OpenAI, Google, Ollama, Bedrock, Azure, OpenRouter, and LiteLLM — switch with `--provider`. Bring your own API key, or use your existing [Anthropic](https://console.anthropic.com/) or [OpenAI / Codex](https://platform.openai.com/) subscription. [All providers →](https://chinmaymk.github.io/ra/providers/)
 
 ## Middleware
 
-Intercept any step in the loop. Full context at every step — read it, mutate it, stop it.
+Intercept any step in the loop — read the full context, mutate it, or stop it entirely.
 
 ```ts
 // middleware/audit.ts — log every tool call
 export default async (ctx) => {
   const { name, arguments: args } = ctx.toolCall
   ctx.logger.info('tool', { name, args })
-}
-```
-
-```ts
-// middleware/guard.ts — block destructive commands
-export default async (ctx) => {
-  if (ctx.toolCall.name === 'Bash' && ctx.toolCall.arguments.includes('--force')) {
-    ctx.deny("Blocked: --force not allowed")
-  }
 }
 ```
 
@@ -88,27 +71,49 @@ agent:
   middleware:
     afterToolExecution:
       - ./middleware/audit.ts
-    beforeToolExecution:
-      - ./middleware/guard.ts
 ```
 
-Available hooks: `beforeLoopBegin`, `beforeModelCall`, `onStreamChunk`, `afterModelResponse`, `beforeToolExecution`, `afterToolExecution`, `afterLoopIteration`, `afterLoopComplete`, `onError`.
+**Available hooks:** `beforeLoopBegin`, `beforeModelCall`, `onStreamChunk`, `afterModelResponse`, `beforeToolExecution`, `afterToolExecution`, `afterLoopIteration`, `afterLoopComplete`, `onError`.
 
-## Observability
+## Tools
 
-Every model call, tool execution, and decision is captured automatically.
+**Built-in:** `Read`, `Write`, `Edit`, `Bash`, `Glob`, `Grep`, `WebFetch`, `Agent` (parallel sub-agents), and more — enable, disable, or configure each one independently. Permissions use a simple regex allow/deny system — no custom DSL, just patterns you already know:
 
-`ra --inspector` shows the full run: iterations, tokens, tools, traces, message history.
+```yaml
+permissions:
+  rules:
+    - tool: Bash
+      command:
+        allow: ["^git ", "^bun "]
+        deny: ["--force", "--no-verify"]
+    - tool: Write
+      path:
+        deny: ["\\.env", "secrets"]
+```
+
+**Custom tools** — export a function, register it in config, and the model picks it up. Works with TypeScript, shell scripts, and any scripting language — [see the docs](https://chinmaymk.github.io/ra/tools/custom).
+
+## Recipes
+
+Each recipe is a complete agent — config, middleware, tools, and skills — committed to your repo with the same observability and control as everything else.
+
+| Recipe | What it does | Model | Key difference |
+|--------|-------------|-------|----------------|
+| **[Coding Agent](recipes/coding-agent/)** | Edits files, runs tests, ships code | Opus | Memory, high thinking, read-before-write discipline |
+| **[Code Review Agent](recipes/code-review-agent/)** | Reviews PRs against your style guide | Sonnet | Token budget middleware, severity tiers |
+| **[Auto-Research](recipes/karpathy-autoresearch/)** | Runs experiments, evaluates, iterates | Sonnet | 500 iterations, 15-min tool timeouts |
+| **[Multi-Agent](recipes/multi-agent/)** | Spawns and coordinates specialist agents | Sonnet | Concurrency 4, orchestrator skill |
+| **[oh-my-ra](recipes/oh-my-ra/)** | Batteries-included: coding + research + debugging + delivery | Sonnet | 16 skills, 8 middleware, 2 custom tools |
+| **[Auto-Improve](recipes/auto-improve/)** | Hyperparameter and prompt optimization | Sonnet | Parallel axis exploration, checkpoint recovery |
+| **[ra-claude-code](recipes/ra-claude-code/)** | Coding agent inspired by Claude Code | Opus | 10 on-demand skills, session memory |
 
 ```bash
-ra --inspector        # web dashboard
-ra --show-config      # resolved config as JSON
-ra --show-context     # discovered context files
+ra --config recipes/oh-my-ra "Refactor the auth module and write tests"
 ```
 
 ## Configuration
 
-Config lives in your repo. No hidden prompts, no default system prompt. One engineer defines behavior — everyone else runs the same agent.
+Config lives in your repo — no hidden prompts, no default system prompt. One engineer defines the agent, commits it, everyone runs the exact same thing.
 
 ```yaml
 # ra.config.yml
@@ -118,15 +123,6 @@ agent:
   thinking: adaptive
   maxTokenBudget: 500_000
   skillDirs: [./skills]
-  permissions:
-    rules:
-      - tool: Bash
-        command:
-          allow: ["^git ", "^bun "]
-          deny: ["--force", "--hard", "--no-verify"]
-      - tool: Write
-        path:
-          deny: ["\\.env"]
   middleware:
     - ./middleware/token-budget.ts
     - ./middleware/audit-log.ts
@@ -136,34 +132,55 @@ agent:
 
 Layered overrides: `defaults → config file → env vars → CLI flags`. YAML, JSON, or TOML.
 
-## Recipes
+## Run Anywhere
 
-Complete agent configurations to fork and commit to your repo.
+ra isn't just a CLI. Pick the interface that fits your workflow:
 
-- **[Coding Agent](recipes/coding-agent/)** — file editing, shell, adaptive thinking, context compaction
-- **[Code Review Agent](recipes/code-review-agent/)** — GitHub MCP, style guide, diff scripts, token budget middleware
-- **[Auto-Research Agent](recipes/karpathy-autoresearch/)** — autonomous ML research: run experiments, evaluate, iterate
-- **[Multi-Agent Orchestrator](recipes/multi-agent/)** — persistent specialist agents as independent processes
+| Mode | Command | Use case |
+|------|---------|----------|
+| **REPL** | `ra` | Interactive multi-turn with history, slash commands, file attachments |
+| **CLI** | `ra "prompt"` | One-shot prompts, piping, scripting |
+| **HTTP** | `ra --http` | Streaming chat API with session management |
+| **MCP** | `ra --mcp-stdio` | Expose as a tool for Cursor, Claude Desktop, or other agents |
+| **Cron** | `ra --interface cron` | Scheduled autonomous jobs with isolated logs |
+| **Inspector** | `ra --inspector` | Web dashboard — iterations, tokens, tool calls, traces |
+
+## Observability
+
+Every model call, tool execution, and decision is captured automatically — structured JSONL logs, trace spans, and a built-in web inspector that shows the full picture: iterations, token spend, tool calls, and the complete message history.
 
 ```bash
-ra --config recipes/coding-agent/ra.config.yaml "Fix the failing test"
+ra --inspector
 ```
 
-## More
+<p align="center">
+  <img src="docs/site/public/inspector-overview.png" alt="ra inspector dashboard" width="800">
+</p>
 
-[**Tools**](https://chinmaymk.github.io/ra/tools/) — filesystem, shell, web fetch, and a parallel sub-agent spawner. Each independently configurable or disabled.
+## Roadmap
 
-[**Skills**](https://chinmaymk.github.io/ra/skills/) — reusable instruction bundles (`code-review`, `architect`, `debugger`, and more). Install from GitHub or npm.
+- [x] Core agent loop with streaming
+- [x] Multi-provider support (Anthropic, OpenAI, Google, Ollama, Bedrock, Azure, OpenRouter, LiteLLM)
+- [x] Middleware hooks at every step of the loop
+- [x] Built-in tools (Read, Write, Edit, Bash, Glob, Grep, WebFetch, Agent)
+- [x] Custom tools (TypeScript, shell, any scripting language)
+- [x] Regex-based permission system
+- [x] Skills and on-demand skill loading
+- [x] Token budgets and duration limits
+- [x] Adaptive thinking
+- [x] Session memory
+- [x] Multiple interfaces (REPL, CLI, HTTP, MCP, Cron)
+- [x] Built-in inspector / observability
+- [x] Recipes system
+- [x] Anthropic and Codex subscription support
+- [ ] Self-improving agent
+- [ ] Teams of agents
+- [ ] Multi-agent orchestration via config
+- [ ] Smarter compaction
 
-[**MCP**](https://chinmaymk.github.io/ra/modes/mcp/) — expose skills as tools for Cursor, Claude Desktop, or other agents; connect to external MCP servers.
+## Docs
 
-[**Memory**](https://chinmaymk.github.io/ra/tools/#memory) — SQLite-backed persistent memory with full-text search, scoped per project.
-
-[**Cron**](https://chinmaymk.github.io/ra/modes/cron/) — run agent jobs on a schedule, each with isolated logs and traces.
-
-[**GitHub Actions**](https://chinmaymk.github.io/ra/modes/github-actions/) — `uses: chinmaymk/ra@latest`, no install step.
-
-Full reference in the [docs](https://chinmaymk.github.io/ra/).
+Full reference at [chinmaymk.github.io/ra](https://chinmaymk.github.io/ra/) — tools, skills, middleware, providers, configuration, and deployment guides.
 
 ## License
 
@@ -172,5 +189,5 @@ MIT
 ---
 
 <p align="center">
-  <b>ra</b> — The predictable, observable agent harness.
+  <b>ra</b> — Your agent, your rules.
 </p>

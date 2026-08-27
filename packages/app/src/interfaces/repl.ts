@@ -2,6 +2,7 @@ import readline from 'readline'
 import {
   AgentLoop,
   errorMessage,
+  ProviderError,
   estimateTokens,
   type MiddlewareConfig,
   type StreamChunkContext,
@@ -14,8 +15,9 @@ import { fileToContentPart } from '../utils/files'
 import type { SessionStorage } from '../storage/sessions'
 import type { Skill, SkillIndex } from '../skills/types'
 import { loadSkill, buildActiveSkillXml, readSkillReference } from '../skills/loader'
-import { buildThreadMessages, createSessionLoop, type BaseLoopOptions } from './messages'
+import { buildThreadMessages, buildLoopOptions, createSessionLoop, type BaseLoopOptions } from './messages'
 import type { MemoryStore } from '../memory/store'
+import type { AppContext } from '../bootstrap'
 import { runSkillScriptByName } from '../skills/runner'
 import { extractContextFilePath } from '../context'
 import * as tui from './tui'
@@ -24,6 +26,8 @@ export interface ReplOptions extends BaseLoopOptions {
   storage: SessionStorage
   resumed?: boolean
   memoryStore?: MemoryStore
+  /** AppContext reference for hot-reloading config between loops. */
+  appContext?: AppContext
 }
 
 const DOUBLE_PRESS_TIMEOUT_MS = 1000
@@ -84,6 +88,7 @@ export class Repl {
       }
       this.lastInterruptTime = now
       tui.printInterrupt('Press Ctrl+C again to exit, or type a message.')
+      tui.printPromptLine()
       rl.prompt()
     })
 
@@ -92,7 +97,7 @@ export class Repl {
     rl.on('line', async (line: string) => {
       const trimmed = line.trim()
 
-      if (!trimmed || processing) { if (!processing) rl.prompt(); return }
+      if (!trimmed || processing) { if (!processing) { tui.printPromptLine(); rl.prompt() } return }
       processing = true
 
       inflight = (async () => {
@@ -104,20 +109,39 @@ export class Repl {
             tui.printError(errorMessage(err))
           }
         } else {
+          tui.printUserMessage(trimmed)
           await this.processInput(trimmed)
         }
         processing = false
+        tui.printPromptLine()
         rl.prompt()
       })()
     })
 
     rl.on('close', () => tui.printInterrupt('Goodbye!'))
+    tui.printPromptLine()
     rl.prompt()
     await new Promise<void>(resolve => rl.once('close', async () => { await inflight; resolve() }))
   }
 
+  /** Return current loop options, refreshing from AppContext if available. */
+  private async currentOptions(): Promise<BaseLoopOptions> {
+    const ctx = this.options.appContext
+    if (!ctx) return this.options
+    const reloaded = await ctx.refreshIfNeeded()
+    if (reloaded) {
+      // Rebuild options from fresh AppContext state
+      const fresh = buildLoopOptions(ctx)
+      Object.assign(this.options, fresh)
+    }
+    return this.options
+  }
+
   async processInput(input: string): Promise<void> {
     if (!this.sessionId) this.sessionId = await this.newSession()
+
+    // Check for config changes before each loop
+    await this.currentOptions()
 
     const text = this.pendingSkill
       ? `${buildActiveSkillXml(this.pendingSkill)}\n\n${input}`
@@ -137,7 +161,7 @@ export class Repl {
     })
     initialMessages.push(userMessage)
 
-    const tuiState = tui.createStreamState()
+    const tuiState = tui.createStreamState({ markdown: true })
     tui.startSpinner()
 
     const tuiHooks: Partial<MiddlewareConfig> = {
@@ -159,12 +183,13 @@ export class Repl {
           tuiState.boxOpened = false
           tuiState.streamBuf = null
           tuiState.toolStartTimes.set(ctx.toolCall.id, Date.now())
-          tui.printToolCall(ctx.toolCall.name, ctx.toolCall.arguments)
+          tui.printToolCall(tuiState, ctx.toolCall.id, ctx.toolCall.name, ctx.toolCall.arguments)
         },
       ],
       afterToolExecution: [
         async (ctx: ToolResultContext) => {
-          tui.printToolResult(ctx.toolCall.name, Date.now() - (tuiState.toolStartTimes.get(ctx.toolCall.id) ?? Date.now()))
+          const resultStr = typeof ctx.result.content === 'string' ? ctx.result.content : ''
+          tui.printToolResult(tuiState, ctx.toolCall.id, ctx.toolCall.name, Date.now() - (tuiState.toolStartTimes.get(ctx.toolCall.id) ?? Date.now()), resultStr, ctx.result.isError)
           tui.startSpinner()
         },
       ],
@@ -191,6 +216,8 @@ export class Repl {
       tui.flushStreamState(tuiState)
       if (err instanceof DOMException && err.name === 'AbortError') {
         tui.printInterrupt('Request cancelled.')
+      } else if (err instanceof ProviderError) {
+        tui.printError(err.userMessage)
       } else {
         tui.printError(errorMessage(err))
       }

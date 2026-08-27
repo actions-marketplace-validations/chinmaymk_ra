@@ -2,11 +2,9 @@ import { parseArgs as utilParseArgs } from 'util'
 import { setPath, applyRule, type CoercionRule } from '../utils/config-helpers'
 import type { RaConfig } from '../config/types'
 
-export interface SubCommand {
-  kind: 'skill' | 'recipe'
-  action: 'install' | 'remove' | 'list'
-  args: string[]
-}
+export type SubCommand =
+  | { kind: 'skill' | 'recipe'; action: 'install' | 'remove' | 'list'; args: string[] }
+  | { kind: 'login'; action: string; args: string[] }
 
 export interface ParsedArgsMeta {
   help: boolean
@@ -48,6 +46,7 @@ const FLAG_RULES: Record<string, CoercionRule> = {
   'openai-base-url':             { type: 'string', path: ['app', 'providers', 'openai', 'baseURL'] },
   'google-base-url':             { type: 'string', path: ['app', 'providers', 'google', 'baseURL'] },
   'ollama-host':                 { type: 'string', path: ['app', 'providers', 'ollama', 'host'] },
+  'bedrock-base-url':            { type: 'string', path: ['app', 'providers', 'bedrock', 'baseURL'] },
   'azure-endpoint':              { type: 'string', path: ['app', 'providers', 'azure', 'endpoint'] },
   'azure-deployment':            { type: 'string', path: ['app', 'providers', 'azure', 'deployment'] },
   'http-port':                   { type: 'int',    path: ['app', 'http', 'port'] },
@@ -84,6 +83,24 @@ export function parseArgs(argv: string[]): ParsedArgs {
         listMemories: false,
         files: [],
         subCommand: { kind, action: userArgs[1] as 'install' | 'remove' | 'list', args: userArgs.slice(2) },
+      },
+    }
+  }
+
+  // Check for login subcommand: ra login <provider>
+  if (userArgs[0] === 'login') {
+    const provider = userArgs[1] ?? 'codex'
+    return {
+      config: {},
+      meta: {
+        help: false,
+        version: false,
+        showContext: false,
+        showConfig: false,
+        runImmediately: false,
+        listMemories: false,
+        files: [],
+        subCommand: { kind: 'login', action: provider, args: userArgs.slice(2) },
       },
     }
   }
@@ -159,6 +176,7 @@ export function parseArgs(argv: string[]): ParsedArgs {
       'openai-base-url':             { type: 'string' },
       'google-base-url':             { type: 'string' },
       'ollama-host':                 { type: 'string' },
+      'bedrock-base-url':            { type: 'string' },
       'azure-endpoint':              { type: 'string' },
       'azure-deployment':            { type: 'string' },
     },
@@ -178,6 +196,11 @@ export function parseArgs(argv: string[]): ParsedArgs {
   for (const [flag, rule] of Object.entries(FLAG_RULES)) {
     const val = values[flag]
     if (val !== undefined) applyRule(r, rule, val as string | boolean)
+  }
+
+  // --openai-base-url applies to both openai and openai-completions providers
+  if (values['openai-base-url']) {
+    setPath(r, ['app', 'providers', 'openai-completions', 'baseURL'], values['openai-base-url'] as string)
   }
 
   // Memory — --memories, --list-memories, and --forget imply --memory
